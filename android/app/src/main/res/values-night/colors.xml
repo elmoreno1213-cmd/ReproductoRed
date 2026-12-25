@@ -1,0 +1,13 @@
+<resources>
+    <color name="background">#0F1218</color>
+    <color name="panel">#1B202A</color>
+    <color name="accent">#5BDCAd</color>
+    <color name="accent_text">#0F1218</color>
+    <color name="primary_text">#FFFFFF</color>
+    <color name="secondary_text">#A2ABBD</color>
+    <color name="hint_text">#919BAE</color>
+    <color name="secondary_button">#374558</color>
+    <color name="action_button">#2D775F</color>
+    <color name="selected_track">#2D775F</color>
+    <color name="error_text">#FF8991</color>
+</resources>

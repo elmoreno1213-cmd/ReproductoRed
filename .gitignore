@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/build/
+**/.gradle/
+android/local.properties
+.idea/
+.vscode/
+*.user
+data/
+pairing.token

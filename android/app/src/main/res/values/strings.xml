@@ -1,0 +1,5 @@
+<resources>
+    <string name="discover_server">Buscar PC en la red</string>
+    <string name="searching_server">Buscando el PC…</string>
+    <string name="playback_time">%1$s / %2$s</string>
+</resources>
