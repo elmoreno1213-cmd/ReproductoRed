@@ -162,6 +162,6 @@ Ejecuta la prueba integral desde PowerShell:
 ```
 
 Comprueba el acceso sin emparejar, el bloqueo de orígenes externos, el
-emparejamiento, la validación del audio, la eliminación de pistas y el vaciado
-de la cola. GitHub Actions ejecuta además `dotnet build`, esta prueba y
-`assembleRelease lintRelease` para Android en cada cambio.
+emparejamiento, la validación del audio, la transmisión PCM, la eliminación de
+pistas y el vaciado de la cola. Para validar Android por separado ejecuta
+`assembleRelease lintRelease` dentro de `data\android`.
