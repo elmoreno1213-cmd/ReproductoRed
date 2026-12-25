@@ -76,6 +76,28 @@ internal sealed class PairingStore
 
 internal static class RequestGuard
 {
+    internal static bool TryGetWebMediaUri(string? value, out Uri uri)
+    {
+        uri = null!;
+        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var parsed) ||
+            parsed.Scheme is not ("http" or "https") ||
+            !string.IsNullOrEmpty(parsed.UserInfo) ||
+            (parsed.Port is not 80 and not 443))
+            return false;
+
+        var host = parsed.IdnHost.TrimEnd('.');
+        var allowed = host.Equals("youtu.be", StringComparison.OrdinalIgnoreCase) ||
+                      host.Equals("youtube.com", StringComparison.OrdinalIgnoreCase) ||
+                      host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase) ||
+                      host.Equals("open.spotify.com", StringComparison.OrdinalIgnoreCase) ||
+                      host.Equals("soundcloud.com", StringComparison.OrdinalIgnoreCase) ||
+                      host.EndsWith(".soundcloud.com", StringComparison.OrdinalIgnoreCase);
+        if (!allowed)
+            return false;
+        uri = parsed;
+        return true;
+    }
+
     internal static bool IsLocalNetwork(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6)

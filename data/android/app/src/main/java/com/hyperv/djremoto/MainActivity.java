@@ -13,6 +13,7 @@ import android.database.Cursor;
 import android.graphics.Insets;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.projection.MediaProjectionManager;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.LinkProperties;
@@ -58,11 +59,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class MainActivity extends Activity {
     private static final String TAG = "DJRemoto";
     private static final int PICK_AUDIO = 1;
     private static final int REQUEST_NOTIFICATIONS = 2;
+    private static final int REQUEST_PHONE_AUDIO = 3;
+    private static final int REQUEST_RECORD_AUDIO = 4;
     private static final int SERVER_PORT = 8766;
     private static final int DISCOVERY_TIMEOUT_MS = 500;
 
@@ -81,6 +86,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService searches = Executors.newSingleThreadExecutor();
     private final AtomicBoolean polling = new AtomicBoolean();
     private volatile String verifiedUrl;
+    private String pendingMediaUrl;
     private int connectionGeneration;
     private long errorVisibleUntil;
     private boolean pairingDialogShown;
@@ -105,6 +111,7 @@ public final class MainActivity extends Activity {
     private LinearLayout playerPage;
     private LinearLayout queuePage;
     private Button pcQueueTrack;
+    private Button clearQueueButton;
     private TextView pcQueueStatus;
     private EditText computerPathInput;
     private EditText computerSearchInput;
@@ -116,6 +123,7 @@ public final class MainActivity extends Activity {
     private Button playerToggle;
     private Button playerNext;
     private Button sourceSwitchButton;
+    private Button phoneAudioButton;
     private TextView computerFilesStatus;
     private String computerParentPath;
     private String baseUrl;
@@ -171,7 +179,15 @@ public final class MainActivity extends Activity {
         } else {
             discoverServer();
         }
+        handleSharedIntent(getIntent());
         handler.post(poll);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleSharedIntent(intent);
     }
 
     @Override
@@ -182,6 +198,62 @@ public final class MainActivity extends Activity {
         // The service stops after losing the PC, so bring it back when the app is reopened.
         if (baseUrl != null && baseUrl.equals(verifiedUrl))
             startMediaControlService(baseUrl);
+        updatePhoneAudioButton();
+    }
+
+    private void handleSharedIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction()))
+            return;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        String url = findWebUrl(text);
+        if (url == null) {
+            setStatus("El contenido compartido no contiene un enlace compatible.", true);
+            return;
+        }
+        sendMediaUrl(url);
+    }
+
+    private void showMediaUrlDialog() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setTextColor(primaryTextColor);
+        input.setHint("https://music.youtube.com/…");
+        new AlertDialog.Builder(this)
+                .setTitle("Reproducir en el PC")
+                .setMessage("Pega un enlace de YouTube Music, YouTube, Spotify o SoundCloud. "
+                        + "También puedes usar Compartir > DJ Remoto directamente desde la app.")
+                .setView(input)
+                .setPositiveButton("Abrir en el PC", (dialog, which) ->
+                        sendMediaUrl(findWebUrl(input.getText().toString())))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void sendMediaUrl(String url) {
+        if (url == null) {
+            setStatus("Introduce un enlace web compatible.", true);
+            return;
+        }
+        if (baseUrl == null || !baseUrl.equals(verifiedUrl)) {
+            pendingMediaUrl = url;
+            setStatus("Conectando para abrir el enlace en el PC…", false);
+            if (baseUrl == null)
+                discoverServer();
+            return;
+        }
+        setPlaybackSource(MediaControlService.SOURCE_PC);
+        setStatus("Abriendo el enlace en el navegador del PC…", false);
+        post("/api/media/open", json("url", url));
+    }
+
+    private String findWebUrl(String text) {
+        if (text == null)
+            return null;
+        Matcher matcher = Pattern.compile("https?://[^\\s<>]+", Pattern.CASE_INSENSITIVE)
+                .matcher(text);
+        if (!matcher.find())
+            return null;
+        return matcher.group().replaceAll("[),.;!?]+$", "");
     }
 
     @Override
@@ -382,6 +454,18 @@ public final class MainActivity extends Activity {
         playerPage.addView(computerBrowserToggle, fixedHeight(dp(50), dp(14)));
         computerBrowserToggle.setOnClickListener(view ->
                 showComputerBrowser(computerBrowser.getVisibility() != View.VISIBLE));
+        Button sendMediaLink = button("Reproducir un enlace del móvil en el PC", actionButtonColor);
+        playerPage.addView(sendMediaLink, fixedHeight(dp(50), dp(8)));
+        sendMediaLink.setOnClickListener(view -> showMediaUrlDialog());
+        phoneAudioButton = button("Enviar audio interno del móvil al PC", actionButtonColor);
+        playerPage.addView(phoneAudioButton, fixedHeight(dp(50), dp(8)));
+        if (Build.VERSION.SDK_INT >= 29) {
+            phoneAudioButton.setOnClickListener(view -> togglePhoneAudioStream());
+        } else {
+            phoneAudioButton.setEnabled(false);
+            phoneAudioButton.setText("Audio del móvil: requiere Android 10 o superior");
+        }
+        updatePhoneAudioButton();
         playerPage.addView(computerBrowser, fullWidth(dp(8)));
         computerBrowser.addView(sectionLabel("ARCHIVOS Y CARPETAS DEL PC"), fullWidth(0));
         TextView computerHelp = text(
@@ -462,6 +546,9 @@ public final class MainActivity extends Activity {
         Button addSongs = button("+  Añadir canciones del móvil", actionButtonColor);
         queuePage.addView(addSongs, fixedHeight(dp(54), dp(8)));
         addSongs.setOnClickListener(view -> chooseAudio());
+        clearQueueButton = button("Vaciar cola y archivos subidos", secondaryButtonColor);
+        queuePage.addView(clearQueueButton, fixedHeight(dp(50), dp(6)));
+        clearQueueButton.setOnClickListener(view -> confirmClearQueue());
         trackList = new LinearLayout(this);
         trackList.setOrientation(LinearLayout.VERTICAL);
         queuePage.addView(trackList, fullWidth(dp(8)));
@@ -627,6 +714,11 @@ public final class MainActivity extends Activity {
         showState(state);
         setStatus("Conectado a " + address.substring("http://".length()), false);
         startMediaControlService(address);
+        if (pendingMediaUrl != null) {
+            String url = pendingMediaUrl;
+            pendingMediaUrl = null;
+            sendMediaUrl(url);
+        }
     }
 
     private void startMediaControlService(String address) {
@@ -667,6 +759,13 @@ public final class MainActivity extends Activity {
             } else {
                 setStatus("Activa las notificaciones de DJ Remoto para mantener el banner de control.",
                         true);
+            }
+        } else if (requestCode == REQUEST_RECORD_AUDIO) {
+            if (grantResults.length > 0 &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                requestPhoneAudioCapture();
+            } else {
+                setStatus("Se necesita el permiso de audio para transmitir al PC.", true);
             }
         }
     }
@@ -960,6 +1059,24 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PHONE_AUDIO) {
+            if (resultCode == RESULT_OK && data != null && baseUrl != null) {
+                Intent service = new Intent(this, PhoneAudioStreamService.class)
+                        .setAction(PhoneAudioStreamService.ACTION_START)
+                        .putExtra(PhoneAudioStreamService.EXTRA_SERVER_URL, baseUrl)
+                        .putExtra(PhoneAudioStreamService.EXTRA_RESULT_CODE, resultCode)
+                        .putExtra(PhoneAudioStreamService.EXTRA_PROJECTION_DATA, data);
+                if (Build.VERSION.SDK_INT >= 26)
+                    startForegroundService(service);
+                else
+                    startService(service);
+                setStatus("Solicitando el audio interno del móvil…", false);
+            } else {
+                setStatus("No se concedió permiso para capturar el audio interno.", true);
+            }
+            updatePhoneAudioButton();
+            return;
+        }
         if (requestCode != PICK_AUDIO || resultCode != RESULT_OK || data == null)
             return;
         if (baseUrl == null) {
@@ -1122,22 +1239,34 @@ public final class MainActivity extends Activity {
         renderPlayer(state, tracks, currentIndex);
         renderPcQueue(state.optJSONObject("pcMedia"));
         renderSystemVolume(state.optJSONObject("systemVolume"));
-        boolean playing = usesPcPlayback(state)
+        boolean playing = state.optBoolean("phoneAudioStreaming", false) ||
+                (usesPcPlayback(state)
                 ? state.optJSONObject("pcMedia").optBoolean("playing", false)
-                : state.optBoolean("playing", false);
+                : state.optBoolean("playing", false));
         if (System.currentTimeMillis() >= errorVisibleUntil)
-            setStatus(playing ? "Reproduciendo en el PC" : "Conectado al PC", false);
+            setStatus(state.optBoolean("phoneAudioStreaming", false)
+                    ? "Reproduciendo audio interno del móvil en el PC"
+                    : (playing ? "Reproduciendo en el PC" : "Conectado al PC"), false);
+        updatePhoneAudioButton();
     }
 
     private void renderPlayer(JSONObject state, JSONArray tracks, int currentIndex) {
         boolean pcSource = usesPcPlayback(state);
+        boolean phoneAudioStreaming = state.optBoolean("phoneAudioStreaming", false);
         JSONObject pcMedia = state.optJSONObject("pcMedia");
         boolean pcAvailable = pcMedia != null && pcMedia.optBoolean("available", false);
         boolean playing;
         double position;
         double duration;
         String title;
-        if (pcSource && pcAvailable) {
+        if (phoneAudioStreaming) {
+            title = "Audio interno del móvil";
+            playbackSourceLabel.setText("AUDIO DEL MÓVIL · PC");
+            playing = true;
+            position = 0;
+            duration = 0;
+            progress.setEnabled(false);
+        } else if (pcSource && pcAvailable) {
             String source = pcMedia.optString("source", "Audio del PC");
             String artist = pcMedia.optString("artist", "").trim();
             title = pcMedia.optString("title", "").trim();
@@ -1173,13 +1302,13 @@ public final class MainActivity extends Activity {
         timeText.setText(getString(R.string.playback_time,
                 formatTime(position), formatTime(duration)));
         playerToggle.setText(playing ? "⏸" : "▶");
-        playerToggle.setEnabled(pcSource ? pcAvailable :
-                tracks != null && tracks.length() > 0);
-        playerPrevious.setEnabled(pcSource ? pcAvailable :
-                tracks != null && tracks.length() > 0);
-        playerNext.setEnabled(pcSource ? pcAvailable :
-                tracks != null && tracks.length() > 0);
-        sourceSwitchButton.setVisibility(pcAvailable ? View.VISIBLE : View.GONE);
+        playerToggle.setEnabled(!phoneAudioStreaming && (pcSource ? pcAvailable :
+                tracks != null && tracks.length() > 0));
+        playerPrevious.setEnabled(!phoneAudioStreaming && (pcSource ? pcAvailable :
+                tracks != null && tracks.length() > 0));
+        playerNext.setEnabled(!phoneAudioStreaming && (pcSource ? pcAvailable :
+                tracks != null && tracks.length() > 0));
+        sourceSwitchButton.setVisibility(!phoneAudioStreaming && pcAvailable ? View.VISIBLE : View.GONE);
         sourceSwitchButton.setText(pcSource ? "Cambiar a la cola local" : "Cambiar al audio del PC");
     }
 
@@ -1255,8 +1384,44 @@ public final class MainActivity extends Activity {
             post("/api/system/volume/adjust", json("deltaPercent", delta));
     }
 
+    private void togglePhoneAudioStream() {
+        if (PhoneAudioStreamService.isRunning) {
+            stopService(new Intent(this, PhoneAudioStreamService.class)
+                    .setAction(PhoneAudioStreamService.ACTION_STOP));
+            post("/api/audio/stop", new JSONObject());
+            setStatus("Deteniendo el audio del móvil…", false);
+            updatePhoneAudioButton();
+            return;
+        }
+        if (baseUrl == null || !baseUrl.equals(verifiedUrl)) {
+            setStatus("Conecta primero con el PC.", true);
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},
+                    REQUEST_RECORD_AUDIO);
+            return;
+        }
+        requestPhoneAudioCapture();
+    }
+
+    private void requestPhoneAudioCapture() {
+        MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
+        startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_PHONE_AUDIO);
+    }
+
+    private void updatePhoneAudioButton() {
+        if (phoneAudioButton == null || Build.VERSION.SDK_INT < 29)
+            return;
+        phoneAudioButton.setText(PhoneAudioStreamService.isRunning
+                ? "Detener audio interno del móvil"
+                : "Enviar audio interno del móvil al PC");
+    }
+
     private void renderTracks(JSONArray tracks, int currentIndex) {
         trackList.removeAllViews();
+        clearQueueButton.setEnabled(tracks != null && tracks.length() > 0);
         if (tracks == null || tracks.length() == 0) {
             TextView empty = text("Aún no hay canciones. Pulsa «Añadir canciones del móvil».",
                     14, secondaryTextColor);
@@ -1275,7 +1440,34 @@ public final class MainActivity extends Activity {
             item.setTextSize(14);
             trackList.addView(item, fixedHeight(dp(50), dp(6)));
             item.setOnClickListener(view -> playQueueTrack(index));
+            item.setOnLongClickListener(view -> {
+                confirmRemoveTrack(index, track.optString("name", "Pista"));
+                return true;
+            });
         }
+    }
+
+    private void confirmRemoveTrack(int index, String name) {
+        new AlertDialog.Builder(this)
+                .setTitle("Quitar de la cola")
+                .setMessage("¿Quieres quitar «" + name + "»? Si la canción fue subida desde el móvil, "
+                        + "también se borrará del PC.")
+                .setPositiveButton("Quitar", (dialog, which) ->
+                        post("/api/tracks/remove", json("index", index)))
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void confirmClearQueue() {
+        new AlertDialog.Builder(this)
+                .setTitle("Vaciar la cola")
+                .setMessage("Se quitarán todas las pistas. Los archivos enviados desde el móvil "
+                        + "se borrarán del PC; los archivos originales que abriste desde "
+                        + "el explorador del PC no se borran.")
+                .setPositiveButton("Vaciar", (dialog, which) ->
+                        post("/api/tracks/clear", new JSONObject()))
+                .setNegativeButton("Cancelar", null)
+                .show();
     }
 
     private void renderOutputs(JSONArray devices, int selectedId) {

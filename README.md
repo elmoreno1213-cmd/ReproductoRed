@@ -5,7 +5,7 @@ Controla desde Android la música y el audio que se reproduce en un PC con Windo
 ## Descargar y ejecutar
 
 1. Descarga `DJRemoto.exe` desde la release
-   [DJ Remoto 1.0](../../releases/tag/v1.0).
+   [DJ Remoto 1.1.0](../../releases/tag/v1.1.0).
 2. Guarda el archivo en una carpeta y ejecútalo.
 3. Windows Defender puede preguntar la primera vez: permite el acceso.
 4. Se inicia el servicio y se abre automáticamente el navegador con uno o varios códigos QR.
@@ -49,6 +49,16 @@ datos de la aplicación, tendrás que introducir otro código.
 - Controlar el volumen general de Windows.
 - Usar los controles de la notificación multimedia de Android.
 - Alternar entre tema claro y oscuro según la configuración del sistema.
+- Quitar una pista manteniendo pulsada sobre ella y vaciar toda la cola con
+  confirmación. Los archivos enviados desde el móvil se eliminan del PC; los
+  archivos originales abiertos desde el explorador del PC se conservan.
+- Compartir un enlace desde YouTube Music, YouTube, Spotify o SoundCloud con
+  DJ Remoto para abrir el mismo contenido en el navegador del PC y controlarlo
+  desde la notificación multimedia. También puedes pegar el enlace en la app.
+- Capturar el audio interno permitido por Android y transmitirlo al PC. Android
+  solicita permisos de audio y captura; YouTube Music u otra app puede bloquear
+  su salida si está protegida por DRM, en cuyo caso no se intenta eludir esa
+  protección.
 
 ## Requisitos
 
@@ -142,3 +152,16 @@ dotnet publish .\Appdjremoto.Server.csproj -c Release -o publish
 
 El resultado principal es `publish\DJRemoto.exe`. Solo necesitas ese archivo
 para distribuir la aplicación.
+
+## Pruebas automáticas
+
+Ejecuta la prueba integral desde PowerShell:
+
+```powershell
+.\data\tests\integration.ps1
+```
+
+Comprueba el acceso sin emparejar, el bloqueo de orígenes externos, el
+emparejamiento, la validación del audio, la eliminación de pistas y el vaciado
+de la cola. GitHub Actions ejecuta además `dotnet build`, esta prueba y
+`assembleRelease lintRelease` para Android en cada cambio.

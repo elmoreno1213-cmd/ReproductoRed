@@ -226,6 +226,20 @@ app.MapPost("/api/tracks", async Task<IResult> (HttpRequest request) =>
     }
 });
 
+app.MapPost("/api/tracks/remove", (TrackIndexRequest request) =>
+    ExecutePlayer(() => player.RemoveTrack(request.Index)));
+app.MapPost("/api/tracks/clear", async Task<IResult> (HttpContext context) =>
+{
+    await uploadGate.WaitAsync(context.RequestAborted);
+    try
+    {
+        return await ExecutePlayer(player.ClearQueue);
+    }
+    finally
+    {
+        uploadGate.Release();
+    }
+});
 app.MapPost("/api/play", (PlayRequest request) =>
     ExecutePlayer(() => player.Play(request.Index)));
 app.MapPost("/api/toggle", () =>
@@ -508,6 +522,53 @@ app.MapPost("/api/computer/play", async Task<IResult> (ComputerFileRequest reque
     return await ExecutePlayer(() => player.PlayFile(file, Path.GetFileName(file)));
 });
 
+app.MapPost("/api/media/open", async (WebMediaRequest request) =>
+{
+    if (!RequestGuard.TryGetWebMediaUri(request.Url, out var uri))
+        return Results.BadRequest(new
+        {
+            error = "Solo se permiten enlaces de YouTube, YouTube Music, Spotify o SoundCloud."
+        });
+
+    try
+    {
+        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        return Results.Json(await GetFullStateAsync());
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"No se pudo abrir el enlace multimedia: {exception.Message}");
+        return Results.Problem("Windows no pudo abrir el enlace en el navegador.",
+            statusCode: StatusCodes.Status409Conflict);
+    }
+});
+app.MapPost("/api/audio/stream", async Task<IResult> (HttpRequest request) =>
+{
+    var limit = request.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+    if (limit is not null)
+        limit.MaxRequestBodySize = null;
+    try
+    {
+        await player.PlayPhoneAudioAsync(request.Body, request.HttpContext.RequestAborted);
+        return Results.NoContent();
+    }
+    catch (OperationCanceledException)
+    {
+        return Results.NoContent();
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+    catch (IOException exception)
+    {
+        Console.Error.WriteLine($"La transmisión de audio del móvil terminó: {exception.Message}");
+        return Results.NoContent();
+    }
+});
+app.MapPost("/api/audio/stop", () =>
+    ExecutePlayer(player.StopPhoneAudio));
+
 app.Lifetime.ApplicationStopping.Register(player.Dispose);
 
 async Task<object> GetFullStateAsync() =>
@@ -555,6 +616,8 @@ Console.WriteLine($"CÓDIGO DE EMPAREJAMIENTO (solo la primera vez): {pairing.Co
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
+    if (Environment.GetEnvironmentVariable("DJREMOTO_NO_BROWSER") == "1")
+        return;
     try
     {
         Process.Start(new ProcessStartInfo("http://127.0.0.1:8766/")
@@ -623,12 +686,14 @@ static IEnumerable<string> GetLanAddresses() =>
         .Distinct();
 
 internal sealed record PairRequest(string Code);
+internal sealed record TrackIndexRequest(int Index);
 internal sealed record PlayRequest(int Index);
 internal sealed record SeekRequest(double PositionSeconds);
 internal sealed record OutputRequest(int DeviceId);
 internal sealed record SystemVolumeRequest(double VolumePercent);
 internal sealed record VolumeAdjustmentRequest(double DeltaPercent);
 internal sealed record ComputerFileRequest(string Path);
+internal sealed record WebMediaRequest(string Url);
 
 internal sealed record PcMediaState(
     bool Available,
@@ -836,17 +901,22 @@ internal sealed class DjPlayer : IDisposable
 
     private readonly object gate = new();
     private readonly List<Track> tracks = [];
+    private readonly string libraryDirectory;
     private WaveOutEvent? output;
     private WaveStream? reader;
     private int currentIndex = -1;
     private int deviceId = -1;
     private bool paused;
     private bool disposed;
+    private bool phoneAudioStreaming;
+    private CancellationTokenSource? phoneAudioCancellation;
+    private WaveOutEvent? phoneAudioOutput;
     private AudioDevice[] cachedDevices = [];
     private long devicesReadAt;
 
     internal DjPlayer(string directory)
     {
+        libraryDirectory = Path.GetFullPath(directory);
         foreach (var path in Directory.EnumerateFiles(directory)
                      .Where(path => SupportedExtensions.Contains(Path.GetExtension(path)))
                      .OrderBy(File.GetCreationTimeUtc))
@@ -857,6 +927,49 @@ internal sealed class DjPlayer : IDisposable
     {
         lock (gate)
             tracks.Add(new Track(path, name));
+    }
+
+    internal void RemoveTrack(int index)
+    {
+        lock (gate)
+        {
+            if (index < 0 || index >= tracks.Count)
+                throw new ArgumentException("La pista seleccionada no existe.");
+
+            var removed = tracks[index];
+            var wasCurrent = index == currentIndex;
+            var wasPlaying = wasCurrent && output?.PlaybackState == PlaybackState.Playing;
+            if (wasCurrent)
+                StopCurrent();
+
+            tracks.RemoveAt(index);
+            if (index < currentIndex)
+                currentIndex--;
+            if (wasCurrent)
+            {
+                currentIndex = -1;
+                if (tracks.Count > 0)
+                    StartTrack(Math.Min(index, tracks.Count - 1), TimeSpan.Zero, wasPlaying);
+            }
+
+            TryDeleteLibraryTrack(removed.Path);
+        }
+    }
+
+    internal void ClearQueue()
+    {
+        lock (gate)
+        {
+            StopCurrent();
+            currentIndex = -1;
+            var libraryTracks = tracks
+                .Where(track => IsLibraryTrack(track.Path))
+                .Select(track => track.Path)
+                .ToArray();
+            tracks.Clear();
+            foreach (var path in libraryTracks)
+                TryDeleteLibraryTrack(path);
+        }
     }
 
     internal void PlayFile(string path, string name)
@@ -904,6 +1017,7 @@ internal sealed class DjPlayer : IDisposable
                 tracks = tracks.Select((track, index) => new { index, name = track.Name }).ToArray(),
                 currentIndex,
                 playing = output?.PlaybackState == PlaybackState.Playing,
+                phoneAudioStreaming,
                 paused,
                 positionSeconds = reader?.CurrentTime.TotalSeconds ?? 0,
                 durationSeconds = reader?.TotalTime.TotalSeconds ?? 0,
@@ -930,6 +1044,11 @@ internal sealed class DjPlayer : IDisposable
     {
         lock (gate)
         {
+            if (phoneAudioStreaming)
+            {
+                StopPhoneAudio();
+                return;
+            }
             if (reader is null)
             {
                 if (tracks.Count == 0)
@@ -996,6 +1115,84 @@ internal sealed class DjPlayer : IDisposable
         }
     }
 
+    internal async Task PlayPhoneAudioAsync(
+        Stream input, CancellationToken requestCancellation)
+    {
+        CancellationTokenSource source;
+        int streamDevice;
+        lock (gate)
+        {
+            if (disposed)
+                throw new InvalidOperationException("El reproductor está cerrado.");
+            if (phoneAudioStreaming)
+                throw new InvalidOperationException(
+                    "Ya hay una transmisión de audio del móvil en curso.");
+            StopCurrent();
+            currentIndex = -1;
+            source = new CancellationTokenSource();
+            phoneAudioCancellation = source;
+            phoneAudioStreaming = true;
+            streamDevice = deviceId;
+        }
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            requestCancellation, source.Token);
+        var provider = new BufferedWaveProvider(new WaveFormat(48000, 16, 2))
+        {
+            BufferDuration = TimeSpan.FromSeconds(2),
+            DiscardOnBufferOverflow = true,
+            ReadFully = true
+        };
+        using var phoneOutput = new WaveOutEvent { DeviceNumber = streamDevice };
+        try
+        {
+            phoneOutput.Init(provider);
+            lock (gate)
+            {
+                phoneAudioOutput = phoneOutput;
+            }
+            phoneOutput.Play();
+            var buffer = new byte[16384];
+            while (!linked.IsCancellationRequested)
+            {
+                var count = await input.ReadAsync(buffer, linked.Token);
+                if (count == 0)
+                    break;
+                while (provider.BufferedBytes > provider.BufferLength / 2 &&
+                       !linked.IsCancellationRequested)
+                    await Task.Delay(10, linked.Token);
+                provider.AddSamples(buffer, 0, count);
+            }
+
+            while (provider.BufferedBytes > 0 && !linked.IsCancellationRequested)
+                await Task.Delay(20, linked.Token);
+        }
+        finally
+        {
+            phoneOutput.Stop();
+            lock (gate)
+            {
+                if (ReferenceEquals(phoneAudioOutput, phoneOutput))
+                    phoneAudioOutput = null;
+                if (ReferenceEquals(phoneAudioCancellation, source))
+                {
+                    phoneAudioCancellation = null;
+                    phoneAudioStreaming = false;
+                }
+            }
+            source.Dispose();
+        }
+    }
+
+    internal void StopPhoneAudio()
+    {
+        lock (gate)
+        {
+            phoneAudioCancellation?.Cancel();
+            phoneAudioOutput?.Stop();
+        }
+    }
+
     private static AudioDevice[] GetDevices()
     {
         var devices = new List<AudioDevice>
@@ -1008,6 +1205,30 @@ internal sealed class DjPlayer : IDisposable
             devices.Add(new(index, capabilities.ProductName));
         }
         return [.. devices];
+    }
+
+    private bool IsLibraryTrack(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var prefix = Path.TrimEndingDirectorySeparator(libraryDirectory) +
+                     Path.DirectorySeparatorChar;
+        return fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void TryDeleteLibraryTrack(string path)
+    {
+        if (!IsLibraryTrack(path))
+            return;
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine(
+                $"No se pudo borrar el archivo de la biblioteca: {exception.Message}");
+        }
     }
 
     private static string GetStoredTrackName(string path)
@@ -1096,6 +1317,7 @@ internal sealed class DjPlayer : IDisposable
 
     private void StopCurrent()
     {
+        StopPhoneAudio();
         var oldOutput = output;
         var oldReader = reader;
         output = null;
