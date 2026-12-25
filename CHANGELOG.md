@@ -2,7 +2,7 @@
 
 Todos los cambios importantes de DJ Remoto se documentan aquí.
 
-## Sin publicar
+## 1.2.0 — 2026-12-25
 
 - Conexión HTTPS con certificado local y comprobación manual de la huella antes
   del emparejamiento; Android verifica la misma huella en cada conexión.
