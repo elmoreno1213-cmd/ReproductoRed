@@ -13,6 +13,10 @@ Controla desde Android la música y el audio que se reproduce en un PC con Windo
 No necesitas instalar .NET, PowerShell, Java, Android Studio ni otras dependencias.
 El EXE contiene el servidor, el runtime de Windows y la aplicación Android.
 
+La raíz del repositorio queda limpia: solo contiene `DJRemoto.exe`, este README y
+la configuración de Git. El código y los archivos de desarrollo están en
+`data\`.
+
 > Si has clonado el repositorio, instala Git LFS o descarga `DJRemoto.exe` directamente
 > con el botón **Download raw file**. Un archivo LFS sin descargar aparece como un
 > pequeño puntero de texto y no es el ejecutable.
@@ -118,18 +122,18 @@ forma genérica la lista completa de próximos vídeos de YouTube.
 ### Android
 
 ```powershell
-cd android
+cd data\android
 .\gradlew.bat assembleRelease
 ```
 
-El APK se genera en `android\app\build\outputs\apk\release\app-release.apk`.
+El APK se genera en `data\android\app\build\outputs\apk\release\app-release.apk`.
 
 ### Windows
 
-Coloca el APK anterior en `server\wwwroot\DJRemoto.apk` y publica:
+Coloca el APK anterior en `data\server\wwwroot\DJRemoto.apk` y publica:
 
 ```powershell
-cd server
+cd data\server
 dotnet publish .\Appdjremoto.Server.csproj -c Release -o publish
 ```
 

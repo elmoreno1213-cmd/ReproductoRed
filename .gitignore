@@ -6,5 +6,5 @@ android/local.properties
 .idea/
 .vscode/
 *.user
-data/
-pairing.token
+**/pairing.token
+**/Tracks/

@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
-$server = Join-Path $PSScriptRoot 'DJRemoto.exe'
+$server = Join-Path (Split-Path -Parent $PSScriptRoot) 'DJRemoto.exe'
 
 if (-not (Test-Path -LiteralPath $server -PathType Leaf)) {
-    throw "No se encuentra DJRemoto.exe. Consulta data\README.md."
+    throw "No se encuentra DJRemoto.exe. Consulta README.md en la raíz."
 }
 
 & $server
