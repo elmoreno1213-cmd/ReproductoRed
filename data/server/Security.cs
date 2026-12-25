@@ -12,6 +12,7 @@ internal sealed class PairingStore
 
     private readonly object gate = new();
     private readonly string token;
+    private string code;
     private int failures;
     private DateTime blockedUntil;
 
@@ -25,10 +26,13 @@ internal sealed class PairingStore
             File.WriteAllText(path, stored);
         }
         token = stored;
-        Code = NewCode();
+        code = NewCode();
     }
 
-    internal string Code { get; private set; }
+    internal string Code
+    {
+        get { lock (gate) return code; }
+    }
 
     internal bool IsAuthorized(string authorization) =>
         CryptographicOperations.FixedTimeEquals(
@@ -49,23 +53,23 @@ internal sealed class PairingStore
                 return PairOutcome.Blocked;
 
             var matches = CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(candidate ?? ""), Encoding.UTF8.GetBytes(Code));
+                Encoding.UTF8.GetBytes(candidate ?? ""), Encoding.UTF8.GetBytes(code));
             if (!matches)
             {
                 if (++failures >= MaximumFailures)
                 {
                     failures = 0;
                     blockedUntil = DateTime.UtcNow + BlockDuration;
-                    Code = NewCode();
-                    Console.WriteLine($"Demasiados códigos incorrectos. Nuevo código de emparejamiento: {Code}");
+                    code = NewCode();
+                    Console.WriteLine($"Demasiados códigos incorrectos. Nuevo código de emparejamiento: {code}");
                 }
                 return PairOutcome.WrongCode;
             }
 
             failures = 0;
             issuedToken = token;
-            Code = NewCode();
-            Console.WriteLine($"Móvil emparejado. Código para emparejar otro: {Code}");
+            code = NewCode();
+            Console.WriteLine($"Móvil emparejado. Código para emparejar otro: {code}");
             return PairOutcome.Paired;
         }
     }
@@ -76,6 +80,9 @@ internal sealed class PairingStore
 
 internal static class RequestGuard
 {
+    internal static bool IsLoopback(IPAddress address) =>
+        IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
+
     internal static bool TryGetWebMediaUri(string? value, out Uri uri)
     {
         uri = null!;

@@ -5,7 +5,7 @@ Controla desde Android la música y el audio que se reproduce en un PC con Windo
 ## Descargar y ejecutar
 
 1. Descarga `DJRemoto.exe` desde la release
-   [DJ Remoto 1.2.0](../../releases/tag/v1.2.0).
+   [DJ Remoto 1.2.1](../../releases/tag/v1.2.1).
 2. Guarda el archivo en una carpeta y ejecútalo.
 3. Windows Defender puede preguntar la primera vez: permite el acceso.
 4. Se inicia el servicio y se abre automáticamente el navegador con uno o varios códigos QR.
@@ -31,9 +31,9 @@ la configuración de Git. El código y los archivos de desarrollo están en
    autofirmado del PC y mostrará una advertencia de seguridad.
 4. Android puede pedir permiso para instalar desde el navegador.
 5. Abre DJ Remoto y pulsa **Conectar al PC**.
-6. Compara los 64 caracteres de la huella SHA-256 que muestra el móvil con los de
-   la ventana del PC. Solo si coinciden, confirma y escribe el código de 6 cifras
-   que aparece en el PC.
+6. Compara los 64 caracteres de la huella SHA-256 del móvil con los de la página
+   de los QR abierta en el PC. Solo si coinciden, confirma y escribe el código
+   de 6 cifras que aparece en esa página.
 7. Permite las notificaciones para usar los controles multimedia y el volumen en
    segundo plano.
 
@@ -89,6 +89,8 @@ de 200 MB por archivo. La biblioteca está limitada a 5 GB y conserva al menos
 ## Seguridad
 
 - La primera conexión requiere un código de 6 cifras.
+- La página de QR solo muestra el código y la huella cuando se abre desde el
+  propio PC; no los muestra a los dispositivos que acceden desde la red.
 - Los endpoints de control requieren una clave de acceso.
 - El servidor rechaza solicitudes de otras páginas web y direcciones que no sean
   de una red local.
@@ -101,7 +103,7 @@ de 200 MB por archivo. La biblioteca está limitada a 5 GB y conserva al menos
 
 El servidor usa HTTPS con un certificado propio generado en cada instalación.
 La app verifica su huella en cada conexión; al emparejar es imprescindible
-compararla con la ventana del PC antes de enviar el código. El certificado solo
+compararla con la página de QR del PC antes de enviar el código. El certificado solo
 contiene el nombre genérico DJ Remoto y las referencias genéricas a localhost,
 no el nombre ni la dirección de tu equipo. Si se elimina, se generará otro y
 habrá que comparar la huella de nuevo.
@@ -136,7 +138,8 @@ forma genérica la lista completa de próximos vídeos de YouTube.
 
 ### Pide emparejar otra vez
 
-- Usa el código que aparece actualmente en la ventana del PC.
+- Usa el código de la página de QR del PC. Pulsa **Actualizar código** si ya
+  emparejaste otro móvil o hubo varios intentos incorrectos.
 - Después de 5 códigos incorrectos debes esperar un minuto.
 - Para desconectar todos los móviles, cierra DJ Remoto, elimina
   `%LOCALAPPDATA%\DJRemoto\data\pairing.token` —o el archivo equivalente en una

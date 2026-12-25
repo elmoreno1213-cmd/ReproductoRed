@@ -99,13 +99,31 @@ app.MapPost("/api/pair", (PairRequest request) =>
         PairOutcome.Paired => Results.Json(new { token }),
         PairOutcome.Blocked => Results.Json(new { error = "Demasiados intentos. Espera un minuto." },
             statusCode: StatusCodes.Status429TooManyRequests),
-        _ => Results.Json(new { error = "Código incorrecto. Mira la consola del PC." },
+        _ => Results.Json(new { error = "Código incorrecto. Mira la página de DJ Remoto en el PC." },
             statusCode: StatusCodes.Status403Forbidden)
     });
 
 app.MapGet("/api/state", async () => Results.Json(await GetFullStateAsync()));
-app.MapGet("/", () =>
+app.MapGet("/", (HttpContext context) =>
 {
+    var showPairing = context.Connection.LocalIpAddress is { } local &&
+                      context.Connection.RemoteIpAddress is { } remote &&
+                      RequestGuard.IsLoopback(local) && RequestGuard.IsLoopback(remote);
+    var pairingPanel = showPairing
+        ? $"""
+            <section class="pairing" aria-label="Emparejamiento">
+              <h2>Empareja tu móvil</h2>
+              <p>Código de emparejamiento</p>
+              <p id="pairing-code" class="pairing-code">{pairing.Code}</p>
+              <p>Compara esta huella SHA-256 con la que aparece en el móvil:</p>
+              <p id="certificate-fingerprint" class="fingerprint">{ServerCertificate.Fingerprint(certificate)}</p>
+              <p class="note">El código cambia después de emparejar o tras varios intentos fallidos.</p>
+              <a href="/">Actualizar código</a>
+            </section>
+            """
+        : """
+            <p class="note">Por seguridad, el código y la huella se muestran solo en el navegador del PC.</p>
+            """;
     var qrCodes = GetLanAddresses().Select(address =>
     {
         var downloadUrl = $"https://{address}:8766/download/dj-remoto.apk";
@@ -141,6 +159,13 @@ app.MapGet("/", () =>
             .brand-logo { display: block; width: 112px; height: 112px; margin: 0 auto 18px;
               border-radius: 24px; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
             p { color: #aab6d5; }
+            .pairing { margin: 24px auto; padding: 18px; border: 1px solid #5bdcad;
+              border-radius: 20px; background: #171b26; }
+            .pairing h2 { margin: 0 0 8px; }
+            .pairing p { margin: 8px 0; }
+            .pairing-code { color: #5bdcad; font-size: 2.4rem; font-weight: 700;
+              letter-spacing: .16em; }
+            .fingerprint { color: #f5f6fa; font-family: monospace; overflow-wrap: anywhere; }
             .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px;
               margin: 24px 0; }
             .card { width: min(100%, 270px); padding: 18px; border: 1px solid #293044;
@@ -159,18 +184,20 @@ app.MapGet("/", () =>
             <h1>Instala DJ Remoto</h1>
             <p>Conecta el móvil y el PC a la misma Wi-Fi. Escanea el QR del PC con el teléfono
             y abre el enlace para descargar el APK.</p>
+            {{PAIRING_PANEL}}
             <div class="cards">{{QR_CODES}}</div>
             <p class="note">Android te pedirá permiso para instalar apps descargadas desde el navegador.
             La descarga es directa desde este PC.</p>
             <p class="note">La primera vez, la app pedirá el código de 6 cifras que aparece en la
-            ventana de DJ Remoto del PC.</p>
+            página de DJ Remoto abierta en el PC.</p>
             <p class="note">DJ Remoto también controla audio activo del PC, como YouTube en un navegador
             compatible. Las canciones enviadas desde el móvil se reproducen por la salida que elijas.</p>
           </main>
         </body>
         </html>
         """;
-    return Results.Content(page.Replace("{{QR_CODES}}", string.Join(Environment.NewLine, qrCodes)),
+    return Results.Content(page.Replace("{{PAIRING_PANEL}}", pairingPanel)
+            .Replace("{{QR_CODES}}", string.Join(Environment.NewLine, qrCodes)),
         "text/html; charset=utf-8");
 });
 

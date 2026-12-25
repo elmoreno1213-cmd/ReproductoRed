@@ -681,9 +681,9 @@ public final class MainActivity extends Activity {
         codeInput.setHint("Código de 6 cifras");
         new AlertDialog.Builder(this)
                 .setTitle("Emparejar con " + host)
-                .setMessage("Compara esta huella SHA-256 con la consola del PC. " +
+                .setMessage("Compara esta huella SHA-256 con la página de DJ Remoto abierta en el PC. " +
                         "Si no coincide exactamente, cancela y no introduzcas el código:\n\n" +
-                        fingerprint + "\n\nEscribe el código de la consola solo si coincide.")
+                        fingerprint + "\n\nEscribe el código de esa página solo si coincide.")
                 .setView(codeInput)
                 .setPositiveButton("Coincide y emparejar", (dialog, which) -> {
                     try {

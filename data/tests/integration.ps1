@@ -156,10 +156,56 @@ try {
     if (-not $match.Success) {
         throw "No se encontró el código de emparejamiento en el registro."
     }
+    $page = Invoke-Api "GET" "/"
+    Assert-Equal $page.StatusCode 200 "La página local de QR no responde"
+    $pageCode = [regex]::Match($page.Content, 'id="pairing-code"[^>]*>(\d{6})</p>')
+    if (-not $pageCode.Success) {
+        throw "La página local no muestra el código de emparejamiento."
+    }
+    Assert-Equal $pageCode.Groups[1].Value $match.Groups[1].Value `
+        "El código de la página no coincide con el código actual"
+    if ($page.Content -notmatch [regex]::Escape(
+            "id=`"certificate-fingerprint`" class=`"fingerprint`">$fingerprint</p>")) {
+        throw "La página local no muestra la huella correcta."
+    }
+    if (@($page.Headers["Cache-Control"]) -notcontains "no-store") {
+        throw "La página de emparejamiento permite almacenar su contenido."
+    }
+
+    $lanAddress = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+        Where-Object { $_.OperationalStatus -eq [Net.NetworkInformation.OperationalStatus]::Up } |
+        ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
+        Where-Object {
+            $_.Address.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork -and
+            $_.Address.ToString() -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)'
+        } | Select-Object -First 1 -ExpandProperty Address
+    if ($lanAddress) {
+        $remotePage = Invoke-WebRequest -UseBasicParsing `
+            -Uri "https://${lanAddress}:8766/" -SkipCertificateCheck -SkipHttpErrorCheck `
+            -NoProxy -TimeoutSec 15
+        Assert-Equal $remotePage.StatusCode 200 "La página de QR no responde desde la red local"
+        if ($remotePage.Content -match 'id="pairing-code"|id="certificate-fingerprint"' -or
+            $remotePage.Content -match [regex]::Escape(">$($pageCode.Groups[1].Value)</p>")) {
+            throw "La página de red revela los datos de emparejamiento."
+        }
+    }
+    else {
+        Write-Warning "Sin dirección LAN disponible; no se pudo comprobar la página desde la red."
+    }
+
     $pair = Invoke-Api "POST" "/api/pair" `
-        -Body ('{"code":"' + $match.Groups[1].Value + '"}')
+        -Body ('{"code":"' + $pageCode.Groups[1].Value + '"}')
     Assert-Equal $pair.StatusCode 200 "No se pudo emparejar el cliente"
     $token = ($pair.Content | ConvertFrom-Json).token
+    $updatedLog = Get-Content $stdout -Raw
+    $rotatedCode = [regex]::Match($updatedLog, "para emparejar otro:\s*(\d{6})")
+    $updatedPage = Invoke-Api "GET" "/"
+    $updatedPageCode = [regex]::Match($updatedPage.Content, 'id="pairing-code"[^>]*>(\d{6})</p>')
+    if (-not $rotatedCode.Success -or -not $updatedPageCode.Success) {
+        throw "No se pudo comprobar la actualización del código tras emparejar."
+    }
+    Assert-Equal $updatedPageCode.Groups[1].Value $rotatedCode.Groups[1].Value `
+        "La página no muestra el código actual después de emparejar"
 
     $state = Invoke-Api "GET" "/api/state" -Token $token
     Assert-Equal $state.StatusCode 200 "El cliente emparejado no pudo leer el estado"

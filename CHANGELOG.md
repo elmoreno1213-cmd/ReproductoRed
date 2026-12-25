@@ -2,6 +2,11 @@
 
 Todos los cambios importantes de DJ Remoto se documentan aquí.
 
+## 1.2.1 — 2026-12-25
+
+- El código de emparejamiento y la huella se muestran en la página de QR del PC,
+  sin exponerlos a los dispositivos que acceden desde la red.
+
 ## 1.2.0 — 2026-12-25
 
 - Conexión HTTPS con certificado local y comprobación manual de la huella antes
