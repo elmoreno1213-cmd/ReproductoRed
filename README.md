@@ -5,7 +5,7 @@ Controla desde Android la música y el audio que se reproduce en un PC con Windo
 ## Descargar y ejecutar
 
 1. Descarga `DJRemoto.exe` desde la release
-   [DJ Remoto 1.0](https://github.com/elmoreno1213-cmd/ReproductoRed/releases/tag/v1.0).
+   [DJ Remoto 1.0](../../releases/tag/v1.0).
 2. Guarda el archivo en una carpeta y ejecútalo.
 3. Windows Defender puede preguntar la primera vez: permite el acceso.
 4. Se inicia el servicio y se abre automáticamente el navegador con uno o varios códigos QR.
