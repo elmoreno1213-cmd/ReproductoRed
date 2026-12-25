@@ -33,6 +33,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -311,6 +312,12 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
         TextView eyebrow = text("CONSOLA REMOTA", 13, accentColor);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(dp(72), dp(72));
+        logoParams.topMargin = dp(4);
+        logoParams.bottomMargin = dp(10);
+        page.addView(logo, logoParams);
         eyebrow.setLetterSpacing(0.14f);
         page.addView(eyebrow, fullWidth(0));
         TextView title = text("DJ Remoto", 28, primaryTextColor);

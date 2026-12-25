@@ -56,7 +56,7 @@ app.Use(async (context, next) =>
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers.XFrameOptions = "DENY";
     context.Response.Headers.ContentSecurityPolicy =
-        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'";
+        "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'";
 
     var path = context.Request.Path;
     if (path.StartsWithSegments("/api") &&
@@ -71,6 +71,15 @@ app.Use(async (context, next) =>
     }
 
     await next();
+});
+
+app.MapGet("/logo.svg", () =>
+{
+    var stream = Assembly.GetExecutingAssembly()
+        .GetManifestResourceStream("DJRemoto.logo.svg");
+    return stream is null
+        ? Results.NotFound()
+        : Results.File(stream, "image/svg+xml");
 });
 
 app.MapGet("/api/hello", (string? nonce, HttpContext context) =>
@@ -119,6 +128,7 @@ app.MapGet("/", () =>
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1">
           <meta name="theme-color" content="#10131b">
+          <link rel="icon" href="/logo.svg" type="image/svg+xml">
           <title>DJ Remoto · Instalar</title>
           <style>
             * { box-sizing: border-box; }
@@ -126,6 +136,8 @@ app.MapGet("/", () =>
               font: 16px/1.55 system-ui, sans-serif; text-align: center; }
             main { max-width: 720px; margin: 0 auto; }
             h1 { margin: 0 0 8px; }
+            .brand-logo { display: block; width: 112px; height: 112px; margin: 0 auto 18px;
+              border-radius: 24px; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
             p { color: #aab6d5; }
             .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px;
               margin: 24px 0; }
@@ -141,6 +153,7 @@ app.MapGet("/", () =>
         </head>
         <body>
           <main>
+            <img class="brand-logo" src="/logo.svg" alt="Logo DJ Remoto: DJ y altavoz">
             <h1>Instala DJ Remoto</h1>
             <p>Conecta el móvil y el PC a la misma Wi-Fi. Escanea el QR del PC con el teléfono
             y abre el enlace para descargar el APK.</p>

@@ -210,7 +210,7 @@ public final class PhoneAudioStreamService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        builder.setSmallIcon(android.R.drawable.ic_media_play)
+        builder.setSmallIcon(R.drawable.ic_notification_dj)
                 .setContentTitle("Audio del móvil")
                 .setContentText("El audio permitido por Android se está enviando al PC.")
                 .setContentIntent(open)
@@ -261,7 +261,7 @@ public final class PhoneAudioStreamService extends Service {
                 : new Notification.Builder(this);
         getSystemService(NotificationManager.class).notify(
                 NOTIFICATION_ID + 1,
-                builder.setSmallIcon(android.R.drawable.stat_notify_error)
+                builder.setSmallIcon(R.drawable.ic_notification_dj)
                         .setContentTitle("No se pudo enviar el audio")
                         .setContentText(message)
                         .setAutoCancel(true)

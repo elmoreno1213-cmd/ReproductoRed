@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">DJ Remoto</title>
+  <desc id="desc">Vinilo con las letras DJ y un altavoz</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#243141"/>
+      <stop offset="1" stop-color="#0f1218"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8ff0cf"/>
+      <stop offset="1" stop-color="#2ccf9c"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="214" fill="none" stroke="#3b4b60" stroke-width="10"/>
+  <circle cx="256" cy="256" r="176" fill="#151c27" stroke="#52667e" stroke-width="6"/>
+  <circle cx="256" cy="256" r="135" fill="none" stroke="#39495d" stroke-width="5"/>
+  <path d="M78 166h50c63 0 100 34 100 90s-37 90-100 90H78zm54 48v84h11c24 0 36-14 36-42s-12-42-36-42z" fill="url(#accent)"/>
+  <path d="M235 166h54v112c0 48-27 72-70 72-19 0-35-5-49-13l23-42c8 4 15 6 22 6 14 0 20-8 20-25z" fill="url(#accent)"/>
+  <rect x="326" y="128" width="108" height="256" rx="42" fill="#f7f9fc"/>
+  <circle cx="380" cy="226" r="38" fill="#202b3a"/>
+  <circle cx="380" cy="226" r="14" fill="url(#accent)"/>
+  <circle cx="380" cy="326" r="28" fill="#202b3a"/>
+  <path d="M347 163h66" stroke="#b8c5d4" stroke-width="9" stroke-linecap="round"/>
+</svg>

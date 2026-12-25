@@ -306,7 +306,7 @@ public final class MediaControlService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        builder.setSmallIcon(android.R.drawable.ic_media_play)
+        builder.setSmallIcon(R.drawable.ic_notification_dj)
                 .setContentTitle(title)
                 .setContentText(source)
                 .setContentIntent(contentIntent)

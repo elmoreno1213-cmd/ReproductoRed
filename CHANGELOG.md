@@ -1,6 +1,20 @@
-# Changelog
+# <img src="data/brand/logo.svg" alt="Logo DJ Remoto" width="48" align="middle"> Changelog
 
 Todos los cambios importantes de DJ Remoto se documentan aquí.
+
+## 1.1.1 — 2026-12-25
+
+### Identidad visual
+
+- Nuevo logo unificado: DJ, vinilo y altavoz.
+- Aplicado al icono Android, notificaciones, pantalla principal, icono del
+  EXE, página del QR, README, changelog y release.
+- Iconos PNG e ICO generados sin EXIF ni metadatos de autor.
+
+### Privacidad de distribución
+
+- Compilaciones sin símbolos de depuración ni rutas del equipo.
+- Iconos y binarios finales revisados para excluir rutas personales.
 
 ## 1.1.0 — 2026-12-25
 

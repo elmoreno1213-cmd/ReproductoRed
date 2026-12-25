@@ -3,33 +3,19 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#202A38"
-        android:pathData="M54,16a38,38 0,1 0,0.01 0z" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M54,25a29,29 0,1 0,0.01 0z"
-        android:strokeColor="#526173"
-        android:strokeWidth="2" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M54,35a19,19 0,1 0,0.01 0z"
-        android:strokeColor="#526173"
-        android:strokeWidth="2" />
-    <path
-        android:fillColor="#5BDCAB"
-        android:pathData="M54,42a12,12 0,1 0,0.01 0z" />
-    <path
-        android:fillColor="#101820"
-        android:pathData="M51,47L51,61L63,54Z" />
-    <path
-        android:fillColor="@android:color/transparent"
-        android:pathData="M73,27L87,41L78,50"
-        android:strokeColor="#F5F6FA"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="4" />
-    <path
-        android:fillColor="#F5F6FA"
-        android:pathData="M74,26a4,4 0,1 0,0.01 0z" />
+    <path android:fillColor="#202A38"
+        android:pathData="M54,13a41,41 0,1 0,0.01 0z" />
+    <path android:fillColor="#5BDCAB"
+        android:pathData="M19,31h10c14,0 21,7 21,19s-7,19-21,19H19zM29,39v22h2c7,0 10,-4 10,-11s-3,-11-10,-11z" />
+    <path android:fillColor="#5BDCAB"
+        android:pathData="M48,31h9v24c0,10-6,16-15,16-4,0-8,-1-11,-3l4,-8c2,1 4,2 6,2 5,0 7,-3 7,-7z" />
+    <path android:fillColor="#F5F6FA"
+        android:pathData="M68,27h16a7,7 0,0 1,7 7v40a7,7 0,0 1,-7 7H68a7,7 0,0 1,-7-7V34a7,7 0,0 1,7-7z" />
+    <path android:fillColor="#202A38"
+        android:pathData="M76,39a8,8 0,1 0,0.01 0zM76,55a7,7 0,1 0,0.01 0z" />
+    <path android:fillColor="#5BDCAB"
+        android:pathData="M76,43a4,4 0,1 0,0.01 0z" />
+    <path android:fillColor="@android:color/transparent"
+        android:pathData="M22,77c19,10 43,10 64,0"
+        android:strokeColor="#526173" android:strokeLineCap="round" android:strokeWidth="3" />
 </vector>
