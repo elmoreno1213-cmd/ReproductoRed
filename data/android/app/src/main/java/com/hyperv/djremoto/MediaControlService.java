@@ -91,6 +91,7 @@ public final class MediaControlService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        ServerClient.initialize(this);
         createNotificationChannel();
         mediaSession = new MediaSession(this, TAG);
         mediaSession.setCallback(new MediaSession.Callback() {

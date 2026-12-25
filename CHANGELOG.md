@@ -2,6 +2,13 @@
 
 Todos los cambios importantes de DJ Remoto se documentan aquí.
 
+## Sin publicar
+
+- Conexión HTTPS con certificado local y comprobación manual de la huella antes
+  del emparejamiento; Android verifica la misma huella en cada conexión.
+- El certificado utiliza únicamente nombres genéricos, sin datos del equipo.
+- Reglas de Git para excluir configuración y claves locales.
+
 ## 1.1.1 — 2026-12-25
 
 ### Identidad visual
@@ -13,8 +20,10 @@ Todos los cambios importantes de DJ Remoto se documentan aquí.
 
 ### Privacidad de distribución
 
-- Compilaciones sin símbolos de depuración ni rutas del equipo.
-- Iconos y binarios finales revisados para excluir rutas personales.
+- Compilaciones del proyecto sin símbolos de depuración y con rutas de origen
+  normalizadas.
+- Revisión de cadenas de rutas personales en los iconos y binarios finales;
+  esta comprobación no garantiza la ausencia de todos los metadatos.
 
 ## 1.1.0 — 2026-12-25
 
@@ -40,8 +49,7 @@ Todos los cambios importantes de DJ Remoto se documentan aquí.
   permitir otra reproducción.
 - Los archivos originales abiertos desde el PC no se borran al quitar pistas.
 - Los archivos subidos desde el móvil sí se eliminan al retirarlos de la cola.
-- El EXE único sigue sin rutas personales del equipo donde se compiló y usa
-  las carpetas del usuario que lo ejecuta.
+- El EXE usa las carpetas del usuario que lo ejecuta.
 
 ### Probado
 
@@ -49,7 +57,7 @@ Todos los cambios importantes de DJ Remoto se documentan aquí.
 - Android 1.14 compilado con `lintRelease` sin errores.
 - Prueba integral del servidor completada.
 - Transmisión PCM validada con una señal de 48 kHz estéreo.
-- Prueba física realizada en Xiaomi 2506BPN68G con HyperOS 4 / Android 17.
+- Prueba física realizada en un teléfono Android.
 
 ## 1.0 — 2026-12-25
 
@@ -58,7 +66,7 @@ Todos los cambios importantes de DJ Remoto se documentan aquí.
 - Ejecutable único portable para Windows x64.
 - Apertura automática del QR en el navegador.
 - APK de Android incluido dentro del ejecutable.
-- Emparejamiento seguro mediante código de 6 cifras y token local.
+- Emparejamiento mediante código de 6 cifras y token local.
 - Control del audio activo de Windows.
 - Reproducción de archivos locales y música enviada desde el móvil.
 - Exploración y búsqueda segura de unidades y archivos de audio del PC.

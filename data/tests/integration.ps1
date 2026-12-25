@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $project = Join-Path $repository "data\server\Appdjremoto.Server.csproj"
+$serverDll = Join-Path $repository "data\server\bin\Release\net10.0-windows10.0.19041.0\win-x64\DJRemoto.dll"
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("dj-remoto-test-" + [guid]::NewGuid().ToString("N"))
 $stdout = Join-Path $testRoot "server.log"
 $stderr = Join-Path $testRoot "server-error.log"
@@ -31,9 +32,9 @@ function Invoke-Api(
     if ($Body) {
         $headers["Content-Type"] = "application/json"
     }
-    $result = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8766$Path" `
+    $result = Invoke-WebRequest -UseBasicParsing -Uri "https://127.0.0.1:8766$Path" `
         -Method $Method -Body $(if ($Body) { $Body } else { $null }) -Headers $headers `
-        -SkipHttpErrorCheck -TimeoutSec 15
+        -SkipHttpErrorCheck -SkipCertificateCheck -TimeoutSec 15
     return $result
 }
 
@@ -82,7 +83,7 @@ try {
     $env:DJREMOTO_ROOT = $testRoot
     $env:DJREMOTO_NO_BROWSER = "1"
     $process = Start-Process "dotnet" `
-        -ArgumentList @("run", "--project", $project, "-c", "Release", "--no-build") `
+        -ArgumentList @("`"$serverDll`"") `
         -WorkingDirectory (Split-Path -Parent $project) `
         -RedirectStandardOutput $stdout `
         -RedirectStandardError $stderr `
@@ -111,12 +112,46 @@ try {
     }
 
     Assert-Equal $hello.StatusCode 200 "El endpoint público hello no responde"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "https://127.0.0.1:8766/api/hello" `
+            -TimeoutSec 5 | Out-Null
+        throw "Se aceptó el certificado autofirmado sin verificarlo."
+    }
+    catch {
+        if ($_.Exception.Message -eq "Se aceptó el certificado autofirmado sin verificarlo.") {
+            throw
+        }
+    }
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:8766/api/hello" `
+            -TimeoutSec 5 | Out-Null
+        throw "El servidor aceptó una conexión HTTP sin cifrar."
+    }
+    catch {
+        if ($_.Exception.Message -eq "El servidor aceptó una conexión HTTP sin cifrar.") {
+            throw
+        }
+    }
     Assert-Equal (Invoke-Api "GET" "/api/state").StatusCode 401 `
         "Un cliente no emparejado pudo leer el estado"
     Assert-Equal (Invoke-Api "GET" "/" -ExtraHeaders @{ Origin = "http://ejemplo.invalid" }).StatusCode 403 `
         "Una página ajena no fue rechazada"
 
     $log = Get-Content $stdout -Raw
+    $certPath = Join-Path $testRoot "data\server-certificate.pfx"
+    $certificate = [System.Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadPkcs12FromFile(
+        $certPath, $null)
+    try {
+        Assert-Equal $certificate.Subject "CN=DJ Remoto" "El certificado contiene un sujeto inesperado"
+        $fingerprint = $certificate.GetCertHashString(
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+        if ($log -notmatch [regex]::Escape("HUELLA SHA-256 DEL CERTIFICADO: $fingerprint")) {
+            throw "La huella mostrada no coincide con el certificado local."
+        }
+    }
+    finally {
+        $certificate.Dispose()
+    }
     $match = [regex]::Match($log, "solo la primera vez\):\s*(\d{6})")
     if (-not $match.Success) {
         throw "No se encontró el código de emparejamiento en el registro."
@@ -136,21 +171,21 @@ try {
         $pcmFile = Join-Path $testRoot "pcm.raw"
         [IO.File]::WriteAllBytes($pcmFile, (New-Object byte[] 96000))
         $stream = Invoke-WebRequest -UseBasicParsing `
-            -Uri "http://127.0.0.1:8766/api/audio/stream" `
+            -Uri "https://127.0.0.1:8766/api/audio/stream" `
             -Method Post -InFile $pcmFile `
             -ContentType "audio/l16; rate=48000; channels=2" `
             -Headers @{ Authorization = "Bearer $token" } `
-            -TimeoutSec 20 -SkipHttpErrorCheck
+            -TimeoutSec 20 -SkipHttpErrorCheck -SkipCertificateCheck
         Assert-Equal $stream.StatusCode 204 "El PCM del móvil no llegó al reproductor del PC"
     }
 
     $corruptAudio = Join-Path $testRoot "bad.mp3"
     [IO.File]::WriteAllText($corruptAudio, "esto no es audio")
     $badUpload = Invoke-WebRequest -UseBasicParsing `
-        -Uri "http://127.0.0.1:8766/api/tracks?name=bad.mp3" `
+        -Uri "https://127.0.0.1:8766/api/tracks?name=bad.mp3" `
         -Method Post -InFile $corruptAudio `
         -Headers @{ Authorization = "Bearer $token" } `
-        -SkipHttpErrorCheck
+        -SkipHttpErrorCheck -SkipCertificateCheck
     Assert-Equal $badUpload.StatusCode 400 "El audio corrupto fue aceptado"
 
     $waveOne = Join-Path $testRoot "uno.wav"
@@ -159,11 +194,11 @@ try {
     New-TestWave $waveTwo 0.15
     foreach ($wave in @($waveOne, $waveTwo)) {
         $upload = Invoke-WebRequest -UseBasicParsing `
-            -Uri ("http://127.0.0.1:8766/api/tracks?name=" +
+            -Uri ("https://127.0.0.1:8766/api/tracks?name=" +
                 [uri]::EscapeDataString([IO.Path]::GetFileName($wave))) `
             -Method Post -InFile $wave `
             -Headers @{ Authorization = "Bearer $token" } `
-            -SkipHttpErrorCheck
+            -SkipHttpErrorCheck -SkipCertificateCheck
         Assert-Equal $upload.StatusCode 200 "No se pudo subir una pista válida"
     }
 

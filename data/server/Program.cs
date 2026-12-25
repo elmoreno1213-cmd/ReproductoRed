@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.AspNetCore.Http.Features;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -14,12 +15,6 @@ var builder = WebApplication.CreateBuilder(args);
 const long maximumUploadBytes = 200L * 1024 * 1024;
 const long maximumLibraryBytes = 5L * 1024 * 1024 * 1024;
 const long minimumFreeDiskBytes = 1024L * 1024 * 1024;
-builder.WebHost.ConfigureKestrel(options =>
-{
-    options.AddServerHeader = false;
-    options.Limits.MaxRequestBodySize = 16 * 1024;
-});
-
 var rootOverride = Environment.GetEnvironmentVariable("DJREMOTO_ROOT");
 var adjacentData = Path.Combine(AppContext.BaseDirectory, "data");
 var dataDirectory = !string.IsNullOrWhiteSpace(rootOverride)
@@ -30,6 +25,13 @@ var dataDirectory = !string.IsNullOrWhiteSpace(rootOverride)
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "DJRemoto", "data");
 Directory.CreateDirectory(dataDirectory);
+using var certificate = ServerCertificate.LoadOrCreate(dataDirectory);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 16 * 1024;
+    options.ListenAnyIP(8766, listen => listen.UseHttps(certificate));
+});
 var tracksDirectory = Path.Combine(dataDirectory, "Tracks");
 Directory.CreateDirectory(tracksDirectory);
 
@@ -106,7 +108,7 @@ app.MapGet("/", () =>
 {
     var qrCodes = GetLanAddresses().Select(address =>
     {
-        var downloadUrl = $"http://{address}:8766/download/dj-remoto.apk";
+        var downloadUrl = $"https://{address}:8766/download/dj-remoto.apk";
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(downloadUrl, QRCodeGenerator.ECCLevel.Q);
         var image = new SvgQRCode(data).GetGraphic(8);
@@ -619,12 +621,13 @@ Console.WriteLine("DJ Remoto — servidor listo.");
 Console.WriteLine($"Biblioteca: {tracksDirectory}");
 var lanAddresses = GetLanAddresses().ToArray();
 foreach (var address in lanAddresses)
-    Console.WriteLine($"Conecta el móvil a: http://{address}:8766");
+    Console.WriteLine($"Conecta el móvil a: https://{address}:8766");
 if (lanAddresses.Length == 0)
 {
     Console.WriteLine("No se detectó una dirección LAN; conecta el PC a la red y reinicia DJ Remoto.");
 }
 Console.WriteLine("Usa la misma Wi-Fi y permite el acceso en el firewall solo en redes privadas.");
+Console.WriteLine($"HUELLA SHA-256 DEL CERTIFICADO: {ServerCertificate.Fingerprint(certificate)}");
 Console.WriteLine($"CÓDIGO DE EMPAREJAMIENTO (solo la primera vez): {pairing.Code}");
 
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -633,7 +636,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
         return;
     try
     {
-        Process.Start(new ProcessStartInfo("http://127.0.0.1:8766/")
+        Process.Start(new ProcessStartInfo("https://127.0.0.1:8766/")
         {
             UseShellExecute = true
         });
@@ -642,11 +645,11 @@ app.Lifetime.ApplicationStarted.Register(() =>
     catch (Exception exception)
     {
         Console.Error.WriteLine(
-            $"No se pudo abrir el navegador: {exception.Message}. Abre http://127.0.0.1:8766/");
+            $"No se pudo abrir el navegador: {exception.Message}. Abre https://127.0.0.1:8766/");
     }
 });
 
-app.Run("http://0.0.0.0:8766");
+app.Run();
 
 async Task<IResult> ExecutePlayer(Action action)
 {

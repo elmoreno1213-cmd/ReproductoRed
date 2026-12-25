@@ -3,7 +3,11 @@
 **/build/
 **/publish*/
 **/.gradle/
-android/local.properties
+**/local.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
 .idea/
 .vscode/
 *.user

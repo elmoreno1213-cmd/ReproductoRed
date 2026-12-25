@@ -10,20 +10,101 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 import java.util.Locale;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 
 final class ServerClient {
     private static final String TOKEN = "token";
+    private static final String CERTIFICATE = "certificate_sha256";
+    private static volatile String fingerprint = "";
 
     private ServerClient() { }
+
+    static void initialize(Context context) {
+        fingerprint = context.getSharedPreferences(MediaControlService.PREFERENCES, Context.MODE_PRIVATE)
+                .getString(CERTIFICATE, "");
+    }
+
+    static void saveFingerprint(Context context, String value) {
+        if (!value.matches("[0-9A-F]{64}"))
+            throw new IllegalArgumentException("La huella del certificado no es válida.");
+        if (!context.getSharedPreferences(MediaControlService.PREFERENCES, Context.MODE_PRIVATE)
+                .edit().putString(CERTIFICATE, value).commit())
+            throw new IllegalStateException("No se pudo guardar la huella del certificado.");
+        fingerprint = value;
+    }
+
+    static boolean isTrusted(String value) {
+        return value.equals(fingerprint);
+    }
+
+    private static SSLContext tls(String expected) throws GeneralSecurityException {
+        X509TrustManager trust = new X509TrustManager() {
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                throw new CertificateException("No se admiten certificados de cliente.");
+            }
+
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                if (chain == null || chain.length != 1)
+                    throw new CertificateException("Certificado de servidor no válido.");
+                chain[0].checkValidity();
+                if (expected != null) {
+                    try {
+                        String actual = hex(MessageDigest.getInstance("SHA-256")
+                                .digest(chain[0].getEncoded()));
+                        if (!MessageDigest.isEqual(
+                                actual.getBytes(StandardCharsets.US_ASCII),
+                                expected.getBytes(StandardCharsets.US_ASCII)))
+                            throw new CertificateException("La huella del servidor ha cambiado.");
+                    } catch (GeneralSecurityException exception) {
+                        throw new CertificateException("No se pudo verificar el certificado.", exception);
+                    }
+                }
+            }
+
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, new TrustManager[]{trust}, new SecureRandom());
+        return context;
+    }
+
+    // The untrusted connection reads only the certificate; no HTTP data is sent.
+    static String probeFingerprint(String base, int timeout) throws Exception {
+        URI uri = new URI(base);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getPort() < 1)
+            throw new IOException("Dirección HTTPS no válida.");
+        try (SSLSocket socket = (SSLSocket) tls(null).getSocketFactory().createSocket()) {
+            socket.connect(new InetSocketAddress(uri.getHost(), uri.getPort()), timeout);
+            socket.setSoTimeout(timeout);
+            socket.startHandshake();
+            X509Certificate certificate = (X509Certificate) socket.getSession().getPeerCertificates()[0];
+            return hex(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded()));
+        }
+    }
 
     static String token(Context context) {
         return context.getSharedPreferences(MediaControlService.PREFERENCES, Context.MODE_PRIVATE)
@@ -36,7 +117,19 @@ final class ServerClient {
     }
 
     static HttpURLConnection open(String base, String path, String token) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
+        String pinned = fingerprint;
+        if (!pinned.matches("[0-9A-F]{64}"))
+            throw new IOException("Primero confirma la huella del certificado en el PC.");
+        URL url = new URL(base + path);
+        if (!"https".equals(url.getProtocol()))
+            throw new IOException("Solo se permiten conexiones HTTPS.");
+        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+        try {
+            connection.setSSLSocketFactory(tls(pinned).getSocketFactory());
+        } catch (GeneralSecurityException exception) {
+            throw new IOException("No se pudo configurar HTTPS.", exception);
+        }
+        connection.setHostnameVerifier((hostname, session) -> hostname.equalsIgnoreCase(url.getHost()));
         connection.setInstanceFollowRedirects(false);
         if (!token.isEmpty())
             connection.setRequestProperty("Authorization", "Bearer " + token);
@@ -72,7 +165,7 @@ final class ServerClient {
             return false;
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        String message = nonce + "|" + base.substring("http://".length());
+        String message = nonce + "|" + base.substring("https://".length());
         String expected = hex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 hello.optString("proof").getBytes(StandardCharsets.UTF_8));

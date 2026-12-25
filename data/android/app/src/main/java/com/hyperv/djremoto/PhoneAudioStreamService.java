@@ -49,6 +49,7 @@ public final class PhoneAudioStreamService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        ServerClient.initialize(this);
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID, "Audio del móvil al PC", NotificationManager.IMPORTANCE_LOW);

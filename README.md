@@ -4,8 +4,8 @@ Controla desde Android la música y el audio que se reproduce en un PC con Windo
 
 ## Descargar y ejecutar
 
-1. Descarga `DJRemoto.exe` desde la release
-   [DJ Remoto 1.1.1](../../releases/tag/v1.1.1).
+1. Abre [`DJRemoto.exe`](DJRemoto.exe) y usa **Download raw file** para
+   descargar la versión actual. La release 1.1.1 es anterior y todavía usa HTTP.
 2. Guarda el archivo en una carpeta y ejecútalo.
 3. Windows Defender puede preguntar la primera vez: permite el acceso.
 4. Se inicia el servicio y se abre automáticamente el navegador con uno o varios códigos QR.
@@ -26,11 +26,14 @@ la configuración de Git. El código y los archivos de desarrollo están en
 
 1. Conecta el móvil y el PC a la misma red Wi-Fi.
 2. Escanea con el móvil el QR que aparece en el navegador.
-3. Descarga e instala `DJRemoto.apk`.
+3. Descarga e instala `DJRemoto.apk`. Es preferible obtenerlo desde una fuente
+   de confianza: el navegador no puede autenticar por sí solo el certificado
+   autofirmado del PC y mostrará una advertencia de seguridad.
 4. Android puede pedir permiso para instalar desde el navegador.
 5. Abre DJ Remoto y pulsa **Conectar al PC**.
-6. En la primera conexión escribe en el móvil el código de 6 cifras que aparece en
-   la ventana del PC.
+6. Compara los 64 caracteres de la huella SHA-256 que muestra el móvil con los de
+   la ventana del PC. Solo si coinciden, confirma y escribe el código de 6 cifras
+   que aparece en el PC.
 7. Permite las notificaciones para usar los controles multimedia y el volumen en
    segundo plano.
 
@@ -76,9 +79,9 @@ Si solo copias el EXE, crea los datos automáticamente en:
 %LOCALAPPDATA%\DJRemoto\data
 ```
 
-`%LOCALAPPDATA%` lo resuelve Windows para el usuario que ejecuta el programa; el
-EXE no contiene nombres de usuario ni rutas personales del equipo donde se compiló.
-La música enviada desde el móvil y la clave de emparejamiento se guardan allí.
+`%LOCALAPPDATA%` lo resuelve Windows para el usuario que ejecuta el programa.
+La música enviada desde el móvil y la clave de emparejamiento se guardan en la
+carpeta de datos seleccionada.
 La biblioteca admite MP3, WAV, M4A, AAC, WMA, FLAC, AIF y AIFF, con un máximo
 de 200 MB por archivo. La biblioteca está limitada a 5 GB y conserva al menos
 1 GB libre en el disco.
@@ -91,10 +94,26 @@ de 200 MB por archivo. La biblioteca está limitada a 5 GB y conserva al menos
   de una red local.
 - El APK incluido está compilado como versión de publicación y no es depurable.
 - Las canciones y la clave `data\pairing.token` no se incluyen en este repositorio.
+- Un móvil emparejado puede explorar las carpetas accesibles al usuario de Windows
+  que ejecuta el servidor y controlar su audio. Comparte el código solo con
+  dispositivos de confianza y protege los archivos `pairing.token` y
+  `server-certificate.pfx`.
 
-El servidor usa HTTP dentro de la red local. No cifrará el tráfico hasta que se
-añada HTTPS, por lo que debe usarse únicamente en una Wi-Fi de confianza. No abras
-ni reenvíes el puerto `8766` a Internet.
+El servidor usa HTTPS con un certificado propio generado en cada instalación.
+La app verifica su huella en cada conexión; al emparejar es imprescindible
+compararla con la ventana del PC antes de enviar el código. El certificado solo
+contiene el nombre genérico DJ Remoto y las referencias genéricas a localhost,
+no el nombre ni la dirección de tu equipo. Si se elimina, se generará otro y
+habrá que comparar la huella de nuevo.
+
+El navegador mostrará una advertencia porque el certificado es autofirmado;
+esa advertencia no verifica que la descarga provenga de tu PC. Utiliza una red
+privada de confianza y no abras ni reenvíes el puerto `8766` a Internet.
+
+El APK publicado está firmado con una clave local de depuración, no con una clave
+privada de distribución. Para una distribución futura se recomienda generar y
+proteger una clave de publicación propia; cambiar de firma puede requerir
+desinstalar la versión anterior y borrar sus datos.
 
 Windows normalmente solo publica el elemento multimedia actual. No expone de
 forma genérica la lista completa de próximos vídeos de YouTube.
@@ -105,14 +124,14 @@ forma genérica la lista completa de próximos vídeos de YouTube.
 
 - Comprueba que el PC está conectado a una red.
 - Cierra la ventana anterior y vuelve a ejecutar `DJRemoto.exe`.
-- Abre manualmente `http://127.0.0.1:8766/` en el PC.
+- Abre manualmente `https://127.0.0.1:8766/` en el PC.
 
 ### El móvil no encuentra el PC
 
 - Usa la misma Wi-Fi en ambos dispositivos.
 - Desactiva temporalmente el aislamiento de clientes del router para el móvil.
 - Comprueba que el firewall permite `DJRemoto.exe` en la red privada.
-- Introduce manualmente una de las direcciones `http://...:8766` mostradas en
+- Introduce manualmente una de las direcciones `https://...:8766` mostradas en
   la ventana de DJ Remoto.
 
 ### Pide emparejar otra vez

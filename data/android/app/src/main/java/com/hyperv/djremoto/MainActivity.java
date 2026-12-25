@@ -157,6 +157,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ServerClient.initialize(this);
         loadPalette();
         getWindow().setStatusBarColor(backgroundColor);
         getWindow().setNavigationBarColor(backgroundColor);
@@ -331,7 +332,7 @@ public final class MainActivity extends Activity {
         addressInput.setSingleLine(true);
         addressInput.setTextColor(primaryTextColor);
         addressInput.setHintTextColor(hintTextColor);
-        addressInput.setHint("http://192.168.1.10:8766");
+        addressInput.setHint("https://192.168.1.10:8766");
         addressInput.setTextSize(15);
         addressInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         addressInput.setImeOptions(EditorInfo.IME_ACTION_GO);
@@ -586,17 +587,19 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!address.contains("://"))
-            address = "http://" + address;
+            address = "https://" + address;
+        if (address.regionMatches(true, 0, "http://", 0, "http://".length()))
+            address = "https://" + address.substring("http://".length());
         try {
             URI parsedAddress = new URI(address);
-            if (!"http".equalsIgnoreCase(parsedAddress.getScheme()) ||
+            if (!"https".equalsIgnoreCase(parsedAddress.getScheme()) ||
                     parsedAddress.getHost() == null ||
                     (parsedAddress.getRawPath() != null &&
                             !parsedAddress.getRawPath().isEmpty() &&
                             !"/".equals(parsedAddress.getRawPath())) ||
                     parsedAddress.getRawQuery() != null ||
                     parsedAddress.getRawFragment() != null) {
-                setStatus("Escribe solo la dirección del PC, por ejemplo http://192.168.1.141:8766.",
+                setStatus("Escribe solo la dirección del PC, por ejemplo https://192.168.1.141:8766.",
                         true);
                 return;
             }
@@ -605,10 +608,10 @@ public final class MainActivity extends Activity {
                 setStatus("El puerto debe estar entre 1 y 65535.", true);
                 return;
             }
-            address = new URI("http", null, parsedAddress.getHost(), port,
+            address = new URI("https", null, parsedAddress.getHost(), port,
                     null, null, null).toASCIIString();
         } catch (Exception exception) {
-            setStatus("Dirección no válida. Usa http://IP:8766, por ejemplo http://192.168.1.141:8766.",
+            setStatus("Dirección no válida. Usa https://IP:8766, por ejemplo https://192.168.1.141:8766.",
                     true);
             return;
         }
@@ -616,15 +619,23 @@ public final class MainActivity extends Activity {
         String targetAddress = address;
         int generation = connectionGeneration;
         String token = ServerClient.token(this);
-        setStatus("Conectando a " + targetAddress.substring("http://".length()) + "…", false);
+        setStatus("Conectando a " + targetAddress.substring("https://".length()) + "…", false);
         network.execute(() -> {
             try {
+                String fingerprint = ServerClient.probeFingerprint(targetAddress, 4000);
+                if (!ServerClient.isTrusted(fingerprint)) {
+                    runOnUiThread(() -> {
+                        if (generation == connectionGeneration && !isDestroyed())
+                            showPairingDialog(targetAddress, fingerprint);
+                    });
+                    return;
+                }
                 String nonce = ServerClient.newNonce();
                 JSONObject hello = ServerClient.hello(targetAddress, nonce, 4000);
                 if (!ServerClient.proves(hello, targetAddress, nonce, token)) {
                     runOnUiThread(() -> {
                         if (generation == connectionGeneration && !isDestroyed())
-                            showPairingDialog(targetAddress);
+                            showPairingDialog(targetAddress, fingerprint);
                     });
                     return;
                 }
@@ -638,7 +649,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (generation != connectionGeneration || isDestroyed())
                         return;
-                    setStatus("No responde " + targetAddress.substring("http://".length()) +
+                    setStatus("No responde " + targetAddress.substring("https://".length()) +
                             ". Buscando el servidor en la Wi-Fi…", false);
                     discoverServer();
                 });
@@ -659,21 +670,29 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void showPairingDialog(String address) {
+    private void showPairingDialog(String address, String fingerprint) {
         if (pairingDialogShown)
             return;
         pairingDialogShown = true;
-        String host = address.substring("http://".length());
+        String host = address.substring("https://".length());
         EditText codeInput = new EditText(this);
         codeInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         codeInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
         codeInput.setHint("Código de 6 cifras");
         new AlertDialog.Builder(this)
                 .setTitle("Emparejar con " + host)
-                .setMessage("Escribe el código que aparece en la consola del PC.")
+                .setMessage("Compara esta huella SHA-256 con la consola del PC. " +
+                        "Si no coincide exactamente, cancela y no introduzcas el código:\n\n" +
+                        fingerprint + "\n\nEscribe el código de la consola solo si coincide.")
                 .setView(codeInput)
-                .setPositiveButton("Emparejar", (dialog, which) ->
-                        pair(address, codeInput.getText().toString().trim()))
+                .setPositiveButton("Coincide y emparejar", (dialog, which) -> {
+                    try {
+                        ServerClient.saveFingerprint(this, fingerprint);
+                        pair(address, codeInput.getText().toString().trim());
+                    } catch (IllegalStateException exception) {
+                        setStatus(exception.getMessage(), true);
+                    }
+                })
                 .setNegativeButton("Cancelar", null)
                 .setOnDismissListener(dialog -> pairingDialogShown = false)
                 .show();
@@ -719,7 +738,7 @@ public final class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putString("server", address).apply();
         errorVisibleUntil = 0;
         showState(state);
-        setStatus("Conectado a " + address.substring("http://".length()), false);
+        setStatus("Conectado a " + address.substring("https://".length()), false);
         startMediaControlService(address);
         if (pendingMediaUrl != null) {
             String url = pendingMediaUrl;
@@ -803,16 +822,24 @@ public final class MainActivity extends Activity {
         AtomicInteger remaining = new AtomicInteger(addresses.size());
         AtomicBoolean found = new AtomicBoolean();
         AtomicReference<String> unpaired = new AtomicReference<>();
+        AtomicReference<String> unpairedFingerprint = new AtomicReference<>();
         int generation = connectionGeneration;
         String token = ServerClient.token(this);
         for (String ip : addresses) {
             Future<?> task = discovery.submit(() -> {
-                String address = "http://" + ip + ":" + SERVER_PORT;
+                String address = "https://" + ip + ":" + SERVER_PORT;
                 try {
+                    String fingerprint = ServerClient.probeFingerprint(address, DISCOVERY_TIMEOUT_MS);
+                    if (!ServerClient.isTrusted(fingerprint)) {
+                        if (unpaired.compareAndSet(null, address))
+                            unpairedFingerprint.set(fingerprint);
+                        return;
+                    }
                     String nonce = ServerClient.newNonce();
                     JSONObject hello = ServerClient.hello(address, nonce, DISCOVERY_TIMEOUT_MS);
                     if (!ServerClient.proves(hello, address, nonce, token)) {
-                        unpaired.compareAndSet(null, address);
+                        if (unpaired.compareAndSet(null, address))
+                            unpairedFingerprint.set(fingerprint);
                         return;
                     }
                     JSONObject state = fetchState(address, token);
@@ -835,7 +862,7 @@ public final class MainActivity extends Activity {
                             baseUrl = null;
                             if (unpaired.get() != null) {
                                 addressInput.setText(unpaired.get());
-                                showPairingDialog(unpaired.get());
+                                showPairingDialog(unpaired.get(), unpairedFingerprint.get());
                             } else {
                                 setStatus("No encontré el PC. Inicia DJ Remoto en Windows y " +
                                         "comprueba que ambos usan la misma Wi-Fi.", true);
@@ -1517,7 +1544,7 @@ public final class MainActivity extends Activity {
 
     private void showNetworkError(Exception exception) {
         String message = exception.getMessage() == null ? "Error de conexión" : exception.getMessage();
-        String server = baseUrl == null ? "" : baseUrl.substring("http://".length());
+        String server = baseUrl == null ? "" : baseUrl.substring("https://".length());
         runOnUiThread(() -> setStatus("Sin conexión con " + server +
                 ". Comprueba que Start-DJRemoto.ps1 esté abierto en el PC y que ambos estén " +
                 "en la misma Wi-Fi. (" + message + ")", true));

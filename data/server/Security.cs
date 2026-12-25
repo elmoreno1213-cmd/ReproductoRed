@@ -122,6 +122,6 @@ internal static class RequestGuard
         if (!hostIsTrusted)
             return false;
         var origin = request.Headers.Origin.ToString();
-        return origin.Length == 0 || origin == $"http://{request.Host}";
+        return origin.Length == 0 || origin == $"{request.Scheme}://{request.Host}";
     }
 }
