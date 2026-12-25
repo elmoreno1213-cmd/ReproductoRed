@@ -66,6 +66,8 @@ Si solo copias el EXE, crea los datos automáticamente en:
 %LOCALAPPDATA%\DJRemoto\data
 ```
 
+`%LOCALAPPDATA%` lo resuelve Windows para el usuario que ejecuta el programa; el
+EXE no contiene nombres de usuario ni rutas personales del equipo donde se compiló.
 La música enviada desde el móvil y la clave de emparejamiento se guardan allí.
 La biblioteca admite MP3, WAV, M4A, AAC, WMA, FLAC, AIF y AIFF, con un máximo
 de 200 MB por archivo. La biblioteca está limitada a 5 GB y conserva al menos
